@@ -1,0 +1,139 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Run CoinGecko Proxy Unit & HTTP Tests
+        working-directory: proxy
+        run: node --test test.mjs
+
+      - name: Install Mobile Dependencies
+        working-directory: mobile
+        run: npm install --legacy-peer-deps
+
+      - name: Mobile Logic Check
+        working-directory: mobile
+        run: npm run lint
+
+      - name: Expo Prebuild Android Native Project
+        working-directory: mobile
+        run: npx expo prebuild --platform android --clean --no-install
+
+      - name: Build Debug APK with Gradle
+        working-directory: mobile/android
+        run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon
+
+      - name: Verify APK Output
+        run: |
+          ls -lh mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          cp mobile/android/app/build/outputs/apk/debug/app-debug.apk SeekerRadar-v1.0.0.apk
+
+      - name: Upload Build Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SeekerRadar-v1.0.0-apk
+          path: SeekerRadar-v1.0.0.apk
+
+      - name: Publish GitHub Release v1.0.0
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.0
+          name: SeekerRadar v1.0.0 Android APK
+          files: SeekerRadar-v1.0.0.apk
+          generate_release_notes: true
+
+  record-demo:
+    needs: build-apk
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Download Built APK
+        uses: actions/download-artifact@v4
+        with:
+          name: SeekerRadar-v1.0.0-apk
+          path: .
+
+      - name: Enable KVM Permissions
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+        continue-on-error: true
+
+      - name: Run Android Emulator & Record Demo Video
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: false
+          script: |
+            node proxy/server.mjs &
+            PROXY_PID=$!
+            sleep 2
+            adb install -r SeekerRadar-v1.0.0.apk
+            adb shell am start -n com.seekerradar.mobile/.MainActivity
+            sleep 6
+            adb shell screencap -p /sdcard/screen1_radar.png
+            adb shell screenrecord --time-limit 35 /sdcard/seekerradar-demo.mp4 &
+            REC_PID=$!
+            sleep 8
+            # Tap Signal Check tab (~540, 260 on 1080x2400) & swipe
+            adb shell input swipe 500 1200 500 600 400
+            sleep 4
+            adb shell input tap 540 265
+            sleep 6
+            adb shell screencap -p /sdcard/screen2_detail.png
+            # Tap Seeker MWA tab (~900, 265)
+            adb shell input tap 900 265
+            sleep 6
+            adb shell screencap -p /sdcard/screen3_wallet.png
+            wait $REC_PID || true
+            adb pull /sdcard/seekerradar-demo.mp4 seekerradar-demo.mp4 || true
+            adb pull /sdcard/screen1_radar.png screen1_radar.png || true
+            adb pull /sdcard/screen2_detail.png screen2_detail.png || true
+            adb pull /sdcard/screen3_wallet.png screen3_wallet.png || true
+            kill $PROXY_PID || true
+
+      - name: Upload Demo Video & Screenshots
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SeekerRadar-demo-video
+          path: |
+            seekerradar-demo.mp4
+            screen*.png
+          if-no-files-found: ignore

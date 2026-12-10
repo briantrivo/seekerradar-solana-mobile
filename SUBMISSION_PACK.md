@@ -1,6 +1,6 @@
 # Superteam Earn Submission Pack — SeekerRadar (Long Tail CoinGecko: Seeker Mobile Apps)
 
-- **Listing URL:** `https://superteam.fun/earn/listing/long-tail-mobile-apps-with-coingecko-data`
+- **Listing URL:** `https://superteam.fun/earn/listing/long-tail-seeker-mobile-apps-with-coingecko-data` (`submissionId: 7289febd-d47e-4edd-b5a2-29e2fb9957b4`, SUBMITTED `10/12/2026`)
 - **Track:** **Long Tail: Seeker Mobile Apps** (`$6,250 USDC` + `8` Solana Seeker Devices · Deadline `16/12/2026 06:59 VN`)
 - **Project Name:** `SeekerRadar — Native Solana Seeker Long-Tail Alpha Radar`
 - **GitHub Repository:** `https://github.com/briantrivo/seekerradar-solana-mobile`
@@ -10,7 +10,7 @@
   - `screenshots/seekerradar_hero_1280x720.png`
   - `screenshots/seekerradar_mwa_1280x720.png`
 - **Demo Video (`<= 3m`, `1920x1080`):**
-  - `demo/seekerradar_demo_1080p.mp4` (YouTube upload pending right after render)
+  - `https://youtu.be/SLskuDIZXa0` (Public — `AstronixA Global`, uploaded from `demo/seekerradar_demo_1080p.mp4`)
 
 ## Short Description / Summary
 Native **Expo (`~52`) + React Native (`0.76`)** Android application built specifically for the **Solana Seeker** under **Long Tail: A CoinGecko API Hackathon on Solana**. Combines real-time CoinGecko Solana ecosystem liquidity/breakout analytics through a server-side Node.js proxy (zero bundled API secrets) with **Solana Mobile Wallet Adapter (`@solana-mobile/mobile-wallet-adapter-protocol-web3js`)** cryptographic Proof-of-Signal receipts and on-chain Devnet SPL Memo anchoring.

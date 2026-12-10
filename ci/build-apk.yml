@@ -64,3 +64,76 @@ jobs:
           name: SeekerRadar v1.0.0 Android APK
           files: SeekerRadar-v1.0.0.apk
           generate_release_notes: true
+
+  record-demo:
+    needs: build-apk
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Download Built APK
+        uses: actions/download-artifact@v4
+        with:
+          name: SeekerRadar-v1.0.0-apk
+          path: .
+
+      - name: Enable KVM Permissions
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+        continue-on-error: true
+
+      - name: Run Android Emulator & Record Demo Video
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: false
+          script: |
+            node proxy/server.mjs &
+            PROXY_PID=$!
+            sleep 2
+            adb install -r SeekerRadar-v1.0.0.apk
+            adb shell am start -n com.seekerradar.mobile/.MainActivity
+            sleep 6
+            adb shell screencap -p /sdcard/screen1_radar.png
+            adb shell screenrecord --time-limit 35 /sdcard/seekerradar-demo.mp4 &
+            REC_PID=$!
+            sleep 8
+            # Tap Signal Check tab (~540, 260 on 1080x2400) & swipe
+            adb shell input swipe 500 1200 500 600 400
+            sleep 4
+            adb shell input tap 540 265
+            sleep 6
+            adb shell screencap -p /sdcard/screen2_detail.png
+            # Tap Seeker MWA tab (~900, 265)
+            adb shell input tap 900 265
+            sleep 6
+            adb shell screencap -p /sdcard/screen3_wallet.png
+            wait $REC_PID || true
+            adb pull /sdcard/seekerradar-demo.mp4 seekerradar-demo.mp4 || true
+            adb pull /sdcard/screen1_radar.png screen1_radar.png || true
+            adb pull /sdcard/screen2_detail.png screen2_detail.png || true
+            adb pull /sdcard/screen3_wallet.png screen3_wallet.png || true
+            kill $PROXY_PID || true
+
+      - name: Upload Demo Video & Screenshots
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SeekerRadar-demo-video
+          path: |
+            seekerradar-demo.mp4
+            screen*.png
+          if-no-files-found: ignore
